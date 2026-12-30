@@ -291,3 +291,15 @@ class TosClient:
     async def install_update(self) -> dict[str, Any]:
         """Start the TOS update process."""
         return await self.post("/update/install", {})
+    async def check_updates_safe(self) -> dict[str, Any] | None:
+        """Check for TOS updates without raising on 'code: false'.
+
+        The update endpoint returns ``code: false`` when the NAS cannot reach
+        TerraMaster's update server. That must not break the whole coordinator
+        refresh, so this wrapper swallows envelope errors and returns ``None``.
+        """
+        try:
+            return await self.get("/update/check")
+        except TosError as err:
+            _LOGGER.debug("update check failed: %s", err)
+            return None
