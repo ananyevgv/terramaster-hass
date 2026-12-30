@@ -28,6 +28,7 @@ from .tos.models import (
     build_disks,
     build_memory,
     build_pools,
+    build_update,
     build_volumes,
 )
 
@@ -74,6 +75,7 @@ class TerraMasterCoordinator(DataUpdateCoordinator[NasData]):
                 self.client.memory(),
                 self.client.network(),
                 self.client.system(),
+                self.client.check_updates_safe(),
             )
         except TosAuthError as err:
             raise ConfigEntryAuthFailed(
@@ -83,10 +85,10 @@ class TerraMasterCoordinator(DataUpdateCoordinator[NasData]):
             raise UpdateFailed(f"error talking to the NAS: {err}") from err
 
         (hardware, temps, status, listing, overview, volumes, pools, cpu,
-         cpu_monitor, memory, network, system_info) = results
+         cpu_monitor, memory, network, system_info, update_info) = results
         data = self._assemble(
             hardware, temps, status, listing, overview, volumes, pools, cpu,
-            cpu_monitor, memory, network, system_info,
+            cpu_monitor, memory, network, system_info, update_info,
         )
         await self._guard_against_overheating(data, hardware)
         return data
@@ -131,6 +133,7 @@ class TerraMasterCoordinator(DataUpdateCoordinator[NasData]):
         memory: dict[str, Any],
         network: dict[str, Any],
         system_info: dict[str, Any],
+        update_info: dict[str, Any] | None,
     ) -> NasData:
         fan = (hardware.get("data") or {}).get("fan") or {}
         temp_data = temps.get("data") or {}
@@ -138,6 +141,8 @@ class TerraMasterCoordinator(DataUpdateCoordinator[NasData]):
         cpu_data = cpu.get("data") or {}
         cpu_percent, cpu_cores = build_cpu(cpu_monitor)
         mem_percent, mem_used, mem_total = build_memory(memory)
+
+        update_available, update_version, update_notes = build_update(update_info)
 
         # --- network ---
         net_list = network.get("data") or []
@@ -152,7 +157,7 @@ class TerraMasterCoordinator(DataUpdateCoordinator[NasData]):
                 match = re.search(r"(\d+)", speed_str)
                 if match:
                     speed_mbps = int(match.group(1))
-            
+
             interfaces.append(
                 NetworkInterface(
                     name=i.get("eth") or "unknown",
@@ -178,6 +183,9 @@ class TerraMasterCoordinator(DataUpdateCoordinator[NasData]):
                     pass
 
         return NasData(
+            update_available=update_available,
+            update_version=update_version,
+            update_release_notes=update_notes,
             fan_is_auto=fan.get("is_auto"),
             fan_level=fan.get("level"),
             fan_rpm=temp_data.get("fan_speed"),

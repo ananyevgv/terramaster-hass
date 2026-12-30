@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -12,6 +11,7 @@ from .coordinator import TerraMasterCoordinator
 from .entity import TerraMasterEntity
 
 PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -37,9 +37,12 @@ class TerraMasterUpdate(TerraMasterEntity, UpdateEntity):
 
     @property
     def latest_version(self) -> str | None:
-        if self.coordinator.data.update_available:
-            return self.coordinator.data.update_version
-        return self.installed_version
+        data = self.coordinator.data
+        if data.update_available and data.update_version:
+            return data.update_version
+        # If the NAS gave us no version info at all, mirror the installed one
+        # so HA does not render an "unknown" update badge.
+        return data.tos_version
 
     @property
     def release_notes(self) -> str | None:
