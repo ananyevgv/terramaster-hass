@@ -398,3 +398,43 @@ def build_memory(payload: Any) -> tuple[float | None, int | None, int | None]:
         parse_size_string(absolute.get("used")),
         parse_size_string(absolute.get("total")),
     )
+def build_update(payload: Any) -> tuple[bool | None, str | None, str | None]:
+    """Parse ``/update/check`` into (available, version, release_notes).
+
+    Returns ``(None, None, None)`` when the payload is missing or the NAS
+    reported ``code: false`` (update server unreachable).
+    """
+    if not isinstance(payload, dict) or payload.get("code") is False:
+        return None, None, None
+
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None, None, None
+
+    # TOS 6 uses different key names across firmware versions; probe the
+    # common ones. ``need_update`` / ``has_update`` are booleans; ``version``
+    # / ``new_version`` / ``target_version`` hold the candidate version.
+    available = None
+    for key in ("need_update", "has_update", "update_available", "is_update"):
+        if key in data:
+            available = bool(data[key])
+            break
+
+    version = None
+    for key in ("version", "new_version", "target_version", "latest_version"):
+        if data.get(key):
+            version = str(data[key])
+            break
+
+    notes = None
+    for key in ("release_notes", "releaseNotes", "changelog", "description"):
+        if data.get(key):
+            notes = str(data[key])
+            break
+
+    # If the NAS gave us a version but no explicit flag, infer availability
+    # from the version string being non-empty.
+    if available is None:
+        available = bool(version)
+
+    return available, version, notes
